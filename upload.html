@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Smart File Upload</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+  <div class="bg-white shadow-2xl rounded-2xl p-8 w-full max-w-lg">
+    <h1 class="text-2xl font-bold text-gray-800 mb-4 text-center">Automated Report Upload</h1>
+    <p class="text-gray-600 text-center mb-6">
+      Upload any CSV, Excel, PDF, or Word file to generate your report.
+    </p>
+
+    <div id="upload-area" 
+         class="border-2 border-dashed border-gray-300 p-6 rounded-lg text-center hover:border-blue-400 transition">
+      <input type="file" id="fileInput" class="hidden" />
+      <label for="fileInput" class="cursor-pointer text-blue-600 font-medium">
+        Click to choose a file or drag & drop here
+      </label>
+      <p id="fileInfo" class="text-gray-500 text-sm mt-2"></p>
+    </div>
+
+    <div id="file-preview" class="hidden mt-6 bg-gray-50 border rounded-lg p-4">
+      <h3 class="font-semibold mb-2 text-gray-700">File Details</h3>
+      <p><strong>Name:</strong> <span id="preview-name"></span></p>
+      <p><strong>Size:</strong> <span id="preview-size"></span></p>
+      <p><strong>Type:</strong> <span id="preview-type"></span></p>
+      <p><strong>Uploaded At:</strong> <span id="preview-time"></span></p>
+    </div>
+
+    <button id="uploadBtn" 
+            class="hidden w-full mt-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition">
+      Upload & Generate Report
+    </button>
+
+    <div id="response-box" class="hidden mt-6 text-center"></div>
+  </div>
+
+  <script>
+    const uploadArea = document.getElementById('upload-area');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const filePreview = document.getElementById('file-preview');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const responseBox = document.getElementById('response-box');
+
+    let selectedFile = null;
+
+    // 🎲 Generate random request ID
+    const generateRequestId = () => 'req-' + Math.random().toString(36).substr(2, 9);
+
+    // Handle file selection
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+    // Drag & Drop support
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.classList.add('border-blue-400');
+    });
+    uploadArea.addEventListener('dragleave', () => {
+      uploadArea.classList.remove('border-blue-400');
+    });
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove('border-blue-400');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    // 🧾 File handler
+    function handleFile(file) {
+      if (!file) return;
+
+      const allowedTypes = [
+        "text/csv", 
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "text/plain"
+      ];
+
+      if (!allowedTypes.includes(file.type)) {
+        fileInfo.textContent = "❌ Unsupported file type!";
+        uploadBtn.classList.add('hidden');
+        return;
+      }
+
+      selectedFile = file;
+      fileInfo.textContent = `✔️ File ready: ${file.name}`;
+      uploadBtn.classList.remove('hidden');
+
+      // Preview
+      filePreview.classList.remove('hidden');
+      document.getElementById('preview-name').textContent = file.name;
+      document.getElementById('preview-size').textContent = (file.size / 1024).toFixed(2) + ' KB';
+      document.getElementById('preview-type').textContent = file.type || 'Unknown';
+      document.getElementById('preview-time').textContent = new Date().toLocaleString();
+    }
+
+    // 🚀 Upload function
+    uploadBtn.addEventListener('click', async () => {
+      if (!selectedFile) return alert('Please select a file first!');
+
+      const requestId = generateRequestId();
+      const uploadUrl = `http://localhost:8000/api/v1/uploads/request?requestId=${requestId}`;
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('metadata', JSON.stringify({
+        filename: selectedFile.name,
+        size: selectedFile.size,
+        type: selectedFile.type,
+        uploaded_at: new Date().toISOString(),
+        request_id: requestId
+      }));
+
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = "Uploading...";
+
+      try {
+        const response = await fetch(uploadUrl, {
+          method: 'POST',
+          body: formData
+        });
+
+        const result = await response.json();
+        responseBox.classList.remove('hidden');
+        responseBox.innerHTML = `
+          <p class="text-green-600 font-semibold">✅ Upload Successful!</p>
+          <p>Request ID: <b>${requestId}</b></p>
+          <p>Response: <code>${JSON.stringify(result)}</code></p>
+        `;
+      } catch (error) {
+        responseBox.classList.remove('hidden');
+        responseBox.innerHTML = `<p class="text-red-600 font-semibold">❌ Upload failed: ${error}</p>`;
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = "Upload & Generate Report";
+      }
+    });
+  </script>
+</body>
+</html>
